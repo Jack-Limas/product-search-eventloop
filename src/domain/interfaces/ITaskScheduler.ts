@@ -1,5 +1,14 @@
-export type ScheduledTask = () => void;
+export type QueueType = "task" | "microtask";
+
+export interface EventLoopLogEntry {
+  id: string;
+  type: QueueType;
+  label: string;
+  timestamp: number;
+}
 
 export interface ITaskScheduler {
-  schedule(task: ScheduledTask, delay?: number): void;
+  schedule(label: string, callback: () => void, delayMs?: number): void;
+  getLog(): EventLoopLogEntry[];
+  clearLog(): void;
 }

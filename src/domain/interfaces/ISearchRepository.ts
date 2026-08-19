@@ -1,5 +1,6 @@
-import { Product } from '@/domain/entities/Product';
+import { Product } from "../entities/Product";
 
 export interface ISearchRepository {
-  search(searchTerm: string): Promise<Product[]>;
+  findAll(): Product[];
+  search(query: string): Promise<Product[]>;
 }

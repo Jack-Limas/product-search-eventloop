@@ -1,65 +1,44 @@
 export interface ProductProps {
-  id: number;
+  id: string;
   name: string;
   category: string;
   price: number;
 }
 
 export class Product {
-  private readonly id: number;
+  private readonly id: string;
   private readonly name: string;
   private readonly category: string;
   private readonly price: number;
 
-  constructor({ id, name, category, price }: ProductProps) {
-    if (id <= 0) {
-      throw new Error('Product id must be greater than zero.');
+  constructor(props: ProductProps) {
+    if (!props.name || props.name.trim().length === 0) {
+      throw new Error("Product name cannot be empty");
     }
-
-    if (!name.trim()) {
-      throw new Error('Product name cannot be empty.');
+    if (props.price < 0) {
+      throw new Error("Product price cannot be negative");
     }
-
-    if (!category.trim()) {
-      throw new Error('Product category cannot be empty.');
-    }
-
-    if (price < 0) {
-      throw new Error('Product price cannot be negative.');
-    }
-
-    this.id = id;
-    this.name = name;
-    this.category = category;
-    this.price = price;
+    this.id = props.id;
+    this.name = props.name;
+    this.category = props.category;
+    this.price = props.price;
   }
 
-  public getId(): number {
-    return this.id;
-  }
+  getId(): string { return this.id; }
+  getName(): string { return this.name; }
+  getCategory(): string { return this.category; }
+  getPrice(): number { return this.price; }
 
-  public getName(): string {
-    return this.name;
-  }
-
-  public getCategory(): string {
-    return this.category;
-  }
-
-  public getPrice(): number {
-    return this.price;
-  }
-
-  public matchesSearchTerm(searchTerm: string): boolean {
-    const normalizedTerm = searchTerm.trim().toLowerCase();
-
-    if (!normalizedTerm) {
-      return true;
-    }
-
+  matches(query: string): boolean {
+    const normalized = query.trim().toLowerCase();
+    if (normalized.length === 0) return false;
     return (
-      this.name.toLowerCase().includes(normalizedTerm) ||
-      this.category.toLowerCase().includes(normalizedTerm)
+      this.name.toLowerCase().includes(normalized) ||
+      this.category.toLowerCase().includes(normalized)
     );
+  }
+
+  toJSON() {
+    return { id: this.id, name: this.name, category: this.category, price: this.price };
   }
 }

@@ -1,75 +1,56 @@
 export interface INPMetricsProps {
+  interactionId: string;
+  interactionType: string;
   inputDelay: number;
   processingDuration: number;
   presentationDelay: number;
+  timestamp: number;
 }
 
+const INP_THRESHOLD_MS = 200;
+
 export class INPMetrics {
+  private readonly interactionId: string;
+  private readonly interactionType: string;
   private readonly inputDelay: number;
   private readonly processingDuration: number;
   private readonly presentationDelay: number;
+  private readonly timestamp: number;
 
-  constructor({
-    inputDelay,
-    processingDuration,
-    presentationDelay,
-  }: INPMetricsProps) {
-    if (inputDelay < 0) {
-      throw new Error('Input delay cannot be negative.');
-    }
-
-    if (processingDuration < 0) {
-      throw new Error('Processing duration cannot be negative.');
-    }
-
-    if (presentationDelay < 0) {
-      throw new Error('Presentation delay cannot be negative.');
-    }
-
-    this.inputDelay = inputDelay;
-    this.processingDuration = processingDuration;
-    this.presentationDelay = presentationDelay;
+  constructor(props: INPMetricsProps) {
+    this.interactionId = props.interactionId;
+    this.interactionType = props.interactionType;
+    this.inputDelay = Math.max(0, props.inputDelay);
+    this.processingDuration = Math.max(0, props.processingDuration);
+    this.presentationDelay = Math.max(0, props.presentationDelay);
+    this.timestamp = props.timestamp;
   }
 
-  public getInputDelay(): number {
-    return this.inputDelay;
+  getTotal(): number {
+    return this.inputDelay + this.processingDuration + this.presentationDelay;
   }
 
-  public getProcessingDuration(): number {
-    return this.processingDuration;
+  isWithinBudget(): boolean {
+    return this.getTotal() <= INP_THRESHOLD_MS;
   }
 
-  public getPresentationDelay(): number {
-    return this.presentationDelay;
-  }
+  getInteractionId(): string { return this.interactionId; }
+  getInteractionType(): string { return this.interactionType; }
+  getInputDelay(): number { return this.inputDelay; }
+  getProcessingDuration(): number { return this.processingDuration; }
+  getPresentationDelay(): number { return this.presentationDelay; }
+  getTimestamp(): number { return this.timestamp; }
 
-  public getTotal(): number {
-    return (
-      this.inputDelay +
-      this.processingDuration +
-      this.presentationDelay
-    );
-  }
-
-  public isGood(): boolean {
-    return this.getTotal() < 200;
-  }
-
-  public isPoor(): boolean {
-    return this.getTotal() > 500;
-  }
-
-  public getRating(): 'good' | 'needs-improvement' | 'poor' {
-    const total = this.getTotal();
-
-    if (total < 200) {
-      return 'good';
-    }
-
-    if (total <= 500) {
-      return 'needs-improvement';
-    }
-
-    return 'poor';
+  toJSON() {
+    return {
+      interactionId: this.interactionId,
+      interactionType: this.interactionType,
+      inputDelay: Number(this.inputDelay.toFixed(2)),
+      processingDuration: Number(this.processingDuration.toFixed(2)),
+      presentationDelay: Number(this.presentationDelay.toFixed(2)),
+      total: Number(this.getTotal().toFixed(2)),
+      withinBudget: this.isWithinBudget(),
+      timestamp: this.timestamp,
+    };
   }
 }

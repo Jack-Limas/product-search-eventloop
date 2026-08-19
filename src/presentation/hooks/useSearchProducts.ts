@@ -1,92 +1,87 @@
-'use client';
+"use client";
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useRef, useState, useCallback } from "react";
+import { Product } from "../../domain/entities/Product";
+import { ProductSearchService } from "../../application/services/ProductSearchService";
+import { SearchProductsUseCase } from "../../application/use-cases/SearchProductsUseCase";
+import { CalculateINPUseCase } from "../../application/use-cases/CalculateINPUseCase";
+import { EventLoopMonitorService } from "../../application/services/EventLoopMonitorService";
+import { InMemoryProductRepository } from "../../infrastructure/repositories/InMemoryProductRepository";
+import { TaskQueueSimulator } from "../../infrastructure/scheduler/TaskQueueSimulator";
+import { MicrotaskQueueSimulator } from "../../infrastructure/scheduler/MicrotaskQueueSimulator";
+import { WebVitalsMetricsCollector } from "../../infrastructure/metrics/WebVitalsMetricsCollector";
+import { INPMetrics } from "../../domain/value-objects/INPMetrics";
+import { EventLoopLogEntry } from "../../domain/interfaces/ITaskScheduler";
 
-import {
-  EventLoopEvent,
-  EventLoopMonitorService,
-} from '@/application/services/EventLoopMonitorService';
-import { MicrotaskQueueSimulator } from '@/infrastructure/scheduler/MicrotaskQueueSimulator';
-import { TaskQueueSimulator } from '@/infrastructure/scheduler/TaskQueueSimulator';
+export function useSearchProducts() {
+  const [results, setResults] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [lastMetrics, setLastMetrics] = useState<INPMetrics | null>(null);
+  const [metricsHistory, setMetricsHistory] = useState<INPMetrics[]>([]);
+  const [eventLoopLog, setEventLoopLog] = useState<EventLoopLogEntry[]>([]);
 
-export interface EventLoopDemoState {
-  events: EventLoopEvent[];
-  isRunning: boolean;
-}
+  const repository = useMemo(() => new InMemoryProductRepository(), []);
+  const searchService = useMemo(() => new ProductSearchService(repository), [repository]);
+  const searchUseCase = useMemo(() => new SearchProductsUseCase(searchService), [searchService]);
 
-const MAX_EVENTS = 30;
+  const metricsCollector = useMemo(() => new WebVitalsMetricsCollector(), []);
+  const calculateINPUseCase = useMemo(
+    () => new CalculateINPUseCase(metricsCollector),
+    [metricsCollector]
+  );
 
-export function useEventLoopMonitor() {
-  const [events, setEvents] = useState<EventLoopEvent[]>([]);
-  const [isRunning, setIsRunning] = useState(false);
+  const taskScheduler = useMemo(() => new TaskQueueSimulator(), []);
+  const microtaskScheduler = useMemo(() => new MicrotaskQueueSimulator(), []);
+  const eventLoopMonitor = useMemo(
+    () => new EventLoopMonitorService(taskScheduler, microtaskScheduler),
+    [taskScheduler, microtaskScheduler]
+  );
 
-  const monitor = useMemo(() => {
-    const taskScheduler = new TaskQueueSimulator();
-    const microtaskScheduler = new MicrotaskQueueSimulator();
+  const interactionCounter = useRef(0);
 
-    return new EventLoopMonitorService(
-      taskScheduler,
-      microtaskScheduler,
-    );
-  }, []);
+  const handleSearch = useCallback(
+    async (query: string, simulateHeavyLoad: boolean) => {
+      const eventTimestamp = performance.now();
+      const interactionId = `interaction-${++interactionCounter.current}`;
+      setLoading(true);
 
-  useEffect(() => {
-    return monitor.subscribe((event) => {
-      setEvents((currentEvents) => {
-        const nextEvents = [...currentEvents, event];
+      eventLoopMonitor.reset();
+      eventLoopMonitor.scheduleTask("Debounce timer (setTimeout)", () => {}, 0);
+      eventLoopMonitor.scheduleMicrotask("Search promise resolution", () => {});
 
-        return nextEvents.slice(-MAX_EVENTS);
+      const processingStart = performance.now();
+
+      if (simulateHeavyLoad) {
+        searchService.runHeavyComputation();
+      }
+
+      const products = await searchUseCase.execute(query);
+      const processingEnd = performance.now();
+
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          const presentationEnd = performance.now();
+
+          const metrics = calculateINPUseCase.execute({
+            interactionId,
+            interactionType: "search-input",
+            eventTimestamp,
+            processingStart,
+            processingEnd,
+            presentationEnd,
+          });
+
+          setLastMetrics(metrics);
+          setMetricsHistory(metricsCollector.getAll());
+          setEventLoopLog(eventLoopMonitor.getExecutionOrder());
+        });
       });
-    });
-  }, [monitor]);
 
-  const runDemo = useCallback(() => {
-    if (isRunning) {
-      return;
-    }
+      setResults(products);
+      setLoading(false);
+    },
+    [searchService, searchUseCase, calculateINPUseCase, metricsCollector, eventLoopMonitor]
+  );
 
-    setEvents([]);
-    setIsRunning(true);
-
-    monitor.recordSynchronousEvent('User interaction');
-
-    monitor.scheduleTask('Search input task');
-
-    monitor.scheduleMicrotask(
-      'Promise resolution',
-      () => {
-        monitor.scheduleMicrotask(
-          'Process search results',
-          () => {
-            monitor.recordRender('Render search results');
-          },
-        );
-      },
-    );
-
-    monitor.scheduleTask('Debounce callback');
-
-    monitor.scheduleMicrotask(
-      'Update application state',
-      () => {
-        monitor.recordRender('Render updated state');
-      },
-    );
-
-    window.setTimeout(() => {
-      setIsRunning(false);
-    }, 100);
-  }, [isRunning, monitor]);
-
-  const clearEvents = useCallback(() => {
-    setEvents([]);
-    setIsRunning(false);
-  }, []);
-
-  return {
-    events,
-    isRunning,
-    runDemo,
-    clearEvents,
-  };
+  return { results, loading, lastMetrics, metricsHistory, eventLoopLog, handleSearch };
 }

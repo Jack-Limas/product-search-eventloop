@@ -1,7 +1,8 @@
-import { INPMetrics } from '@/domain/value-objects/INPMetrics';
+import { INPMetrics } from "../value-objects/INPMetrics";
 
 export interface IMetricsCollector {
-  start(): void;
-  stop(): void;
-  getMetrics(): INPMetrics | null;
+  recordInteraction(metrics: INPMetrics): void;
+  getAll(): INPMetrics[];
+  getWorst(): INPMetrics | null;
+  onReport(callback: (metric: INPMetrics) => void): void;
 }
